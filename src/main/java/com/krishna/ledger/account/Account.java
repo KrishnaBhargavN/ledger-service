@@ -2,6 +2,8 @@ package com.krishna.ledger.account;
 
 import java.time.Instant;
 
+import com.krishna.ledger.common.BusinessRuleException;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -61,5 +63,26 @@ public class Account {
 
     public AccountKind getKind() {
         return kind;
+    }
+
+    public void credit(long amount) {
+        requirePositive(amount);
+        this.balance += amount;
+    }
+
+    public void debit(long amount) {
+        requirePositive(amount);
+        if (this.kind == AccountKind.CUSTOMER) {
+            if (amount > balance) {
+                throw new BusinessRuleException("Insufficient funds in account " + id + ".");
+            }
+        }
+        this.balance -= amount;
+    }
+
+    private static void requirePositive(long amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("amount must be positive, got " + amount);
+        }
     }
 }
