@@ -34,4 +34,32 @@ public class TransferService {
         Transfer transfer = transferRepository.save(new Transfer(TransferKind.DEPOSIT, funding, account, amount));
         return TransferResponse.from(transfer);
     }
+
+    @Transactional
+    public TransferResponse transfer(Long fromId, Long toId, long amount) {
+        if (fromId.equals(toId)) {
+            throw new BusinessRuleException("Cannot transfer to the same account.");
+        }
+        Account fromAccount = accountRepository.findById(fromId)
+                .orElseThrow(() -> new AccountNotFoundException(fromId));
+        Account toAccount = accountRepository.findById(toId).orElseThrow(() -> new AccountNotFoundException(toId));
+        if (fromAccount.getKind() != AccountKind.CUSTOMER || toAccount.getKind() != AccountKind.CUSTOMER) {
+            throw new BusinessRuleException("Can only transfer between customer accounts.");
+        }
+        if (!fromAccount.getCurrency().equals(toAccount.getCurrency())) {
+            throw new BusinessRuleException(
+                    "Currency mismatch: " + fromAccount.getCurrency() + " to " + toAccount.getCurrency() + ".");
+        }
+        fromAccount.debit(amount);
+        toAccount.credit(amount);
+        Transfer transfer = transferRepository
+                .save(new Transfer(TransferKind.TRANSFER, fromAccount, toAccount, amount));
+        return TransferResponse.from(transfer);
+    }
+
+    @Transactional(readOnly = true)
+    public TransferResponse get(Long id) {
+        return transferRepository.findById(id).map(TransferResponse::from)
+                .orElseThrow(() -> new TransferNotFoundException(id));
+    }
 }
