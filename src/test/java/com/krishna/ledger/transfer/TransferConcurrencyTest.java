@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 
 import com.krishna.ledger.TestcontainersConfiguration;
 import com.krishna.ledger.account.Account;
+import com.krishna.ledger.account.AccountKind;
 import com.krishna.ledger.account.AccountRepository;
 import com.krishna.ledger.common.BusinessRuleException;
 
@@ -87,6 +88,36 @@ public class TransferConcurrencyTest {
         }
         assertThat(balanceOf(krishna)).isEqualTo(100_000);
         assertThat(balanceOf(naveen)).isEqualTo(100_000);
+    }
+
+    @Test
+    void simultaneousDepositsKeepTheFundingBalanceCorrect() throws Exception {
+        List<Long> customers = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            customers.add(accounts.save(new Account("Customer " + i, "INR")).getId());
+        }
+        Long funding = accounts.findByKindAndCurrency(AccountKind.FUNDING, "INR").orElseThrow().getId();
+        long fundingBefore = balanceOf(funding);
+
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<TransferResponse>> results = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(100)) {
+            for (Long customer : customers) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return transferService.deposit(customer, 1_000);
+                }));
+            }
+            start.countDown();
+        }
+
+        for (Future<TransferResponse> result : results) {
+            result.get();
+        }
+        for (Long customer : customers) {
+            assertThat(balanceOf(customer)).isEqualTo(1_000);
+        }
+        assertThat(balanceOf(funding)).isEqualTo(fundingBefore - 100_000);
     }
 
     private boolean tryTransfer(Long from, Long to, long amount) {

@@ -21,12 +21,12 @@ public class TransferService {
 
     @Transactional
     public TransferResponse deposit(Long accountId, long amount) {
-        Account account = accountRepository.findById(accountId)
+        Account account = accountRepository.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new AccountNotFoundException(accountId));
         if (account.getKind() != AccountKind.CUSTOMER) {
             throw new BusinessRuleException("Deposits can only be made into customer accounts.");
         }
-        Account funding = accountRepository.findByKindAndCurrency(AccountKind.FUNDING, account.getCurrency())
+        Account funding = accountRepository.findByKindAndCurrencyForUpdate(AccountKind.FUNDING, account.getCurrency())
                 .orElseThrow(() -> new BusinessRuleException(
                         "Deposits are not supported for currency " + account.getCurrency() + "."));
         funding.debit(amount);
