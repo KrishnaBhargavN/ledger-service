@@ -1,5 +1,8 @@
 package com.krishna.ledger.transfer;
 
+import java.util.Optional;
+import java.util.function.Function;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +40,16 @@ public class TransferService {
 
     @Transactional
     public TransferResponse transfer(Long fromId, Long toId, long amount) {
+        return moveMoney(fromId, toId, amount, accountRepository::findByIdForUpdate);
+    }
+
+    @Transactional
+    public TransferResponse transferOptimistic(Long fromId, Long toId, long amount) {
+        return moveMoney(fromId, toId, amount, accountRepository::findById);
+    }
+
+    private TransferResponse moveMoney(Long fromId, Long toId, long amount,
+            Function<Long, Optional<Account>> loadAccount) {
         if (fromId.equals(toId)) {
             throw new BusinessRuleException("Cannot transfer to the same account.");
         }
@@ -44,9 +57,9 @@ public class TransferService {
         Long firstId = Math.min(fromId, toId);
         Long secondId = Math.max(fromId, toId);
 
-        Account first = accountRepository.findByIdForUpdate(firstId)
+        Account first = loadAccount.apply(firstId)
                 .orElseThrow(() -> new AccountNotFoundException(firstId));
-        Account second = accountRepository.findByIdForUpdate(secondId)
+        Account second = loadAccount.apply(secondId)
                 .orElseThrow(() -> new AccountNotFoundException(secondId));
 
         Account fromAccount = fromId.equals(firstId) ? first : second;

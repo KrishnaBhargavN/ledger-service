@@ -12,6 +12,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "accounts")
@@ -23,6 +24,9 @@ public class Account {
     private String ownerName;
     private String currency;
     private long balance;
+
+    @Version
+    private long version;
 
     @Enumerated(EnumType.STRING)
     private AccountKind kind;
