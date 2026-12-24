@@ -40,9 +40,17 @@ public class TransferService {
         if (fromId.equals(toId)) {
             throw new BusinessRuleException("Cannot transfer to the same account.");
         }
-        Account fromAccount = accountRepository.findById(fromId)
-                .orElseThrow(() -> new AccountNotFoundException(fromId));
-        Account toAccount = accountRepository.findById(toId).orElseThrow(() -> new AccountNotFoundException(toId));
+
+        Long firstId = Math.min(fromId, toId);
+        Long secondId = Math.max(fromId, toId);
+
+        Account first = accountRepository.findByIdForUpdate(firstId)
+                .orElseThrow(() -> new AccountNotFoundException(firstId));
+        Account second = accountRepository.findByIdForUpdate(secondId)
+                .orElseThrow(() -> new AccountNotFoundException(secondId));
+
+        Account fromAccount = fromId.equals(firstId) ? first : second;
+        Account toAccount = toId.equals(secondId) ? second : first;
         if (fromAccount.getKind() != AccountKind.CUSTOMER || toAccount.getKind() != AccountKind.CUSTOMER) {
             throw new BusinessRuleException("Can only transfer between customer accounts.");
         }
