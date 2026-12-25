@@ -100,6 +100,7 @@ public class TransferApiIntegrationTest {
 
     private void deposit(Long accountId, long amount) {
         client.post().uri("/accounts/{id}/deposits", accountId)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new DepositRequest(amount))
                 .exchange()

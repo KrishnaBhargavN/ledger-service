@@ -28,8 +28,9 @@ public class TransferController {
 
     @PostMapping("/accounts/{accountId}/deposits")
     public ResponseEntity<TransferResponse> deposit(@PathVariable Long accountId,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody DepositRequest request) {
-        TransferResponse transfer = transferService.deposit(accountId, request.amount());
+        TransferResponse transfer = idempotentTransferService.deposit(idempotencyKey, accountId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(transfer);
     }
 

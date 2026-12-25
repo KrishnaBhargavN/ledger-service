@@ -17,10 +17,12 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import com.krishna.ledger.TestcontainersConfiguration;
 import com.krishna.ledger.account.Account;
+import com.krishna.ledger.account.AccountKind;
 import com.krishna.ledger.account.AccountRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +43,15 @@ class TransferIdempotencyTest {
 
     @Autowired
     AccountRepository accounts;
+
+    @Autowired
+    IdempotencyKeyRepository keys;
+
+    @Autowired
+    IdempotencyKeyCleanup cleanup;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     Long krishna;
     Long naveen;
@@ -119,11 +130,70 @@ class TransferIdempotencyTest {
         assertThat(balanceOf(naveen)).isEqualTo(100);
     }
 
+    @Test
+    void repeatedDepositReturnsTheSameReplyAndAddsMoneyOnce() {
+        Reply first = sendDeposit(key, 5_000);
+        Reply second = sendDeposit(key, 5_000);
+
+        assertThat(first.status()).isEqualTo(201);
+        assertThat(second).isEqualTo(first);
+        assertThat(balanceOf(krishna)).isEqualTo(15_000);
+    }
+
+    @Test
+    void depositWithoutKeyIsRejected() {
+        client.post().uri("/accounts/{id}/deposits", krishna)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new DepositRequest(5_000L))
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        assertThat(balanceOf(krishna)).isEqualTo(10_000);
+    }
+
+    @Test
+    void depositKeyCannotBeReusedForATransfer() {
+        Long funding = accounts.findByKindAndCurrency(AccountKind.FUNDING, "INR").orElseThrow().getId();
+        sendDeposit(key, 5_000);
+
+        assertThat(send(key, funding, krishna, 5_000).status()).isEqualTo(422);
+        assertThat(balanceOf(krishna)).isEqualTo(15_000);
+    }
+
+    @Test
+    void cleanupDeletesOnlyKeysOlderThanADay() {
+        String oldKey = UUID.randomUUID().toString();
+        send(oldKey, 1_000);
+        send(key, 1_000);
+        jdbc.update("UPDATE idempotency_keys SET created_at = now() - interval '25 hours' WHERE idempotency_key = ?",
+                oldKey);
+
+        cleanup.deleteOldKeys();
+
+        assertThat(keys.existsById(oldKey)).isFalse();
+        assertThat(keys.existsById(key)).isTrue();
+    }
+
     private Reply send(String idempotencyKey, long amount) {
+        return send(idempotencyKey, krishna, naveen, amount);
+    }
+
+    private Reply send(String idempotencyKey, Long from, Long to, long amount) {
         var result = client.post().uri("/transfers")
                 .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(new TransferRequest(krishna, naveen, amount))
+                .body(new TransferRequest(from, to, amount))
+                .exchange()
+                .expectBody(String.class)
+                .returnResult();
+        return new Reply(result.getStatus().value(), result.getResponseBody());
+    }
+
+    private Reply sendDeposit(String idempotencyKey, long amount) {
+        var result = client.post().uri("/accounts/{id}/deposits", krishna)
+                .header("Idempotency-Key", idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new DepositRequest(amount))
                 .exchange()
                 .expectBody(String.class)
                 .returnResult();

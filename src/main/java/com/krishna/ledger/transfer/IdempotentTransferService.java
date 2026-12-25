@@ -1,5 +1,8 @@
 package com.krishna.ledger.transfer;
 
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,24 +21,35 @@ public class IdempotentTransferService {
 
     @Transactional
     public TransferResponse transfer(String key, TransferRequest request) {
-        boolean firstTime = idempotencyKeys.claim(key) == 1;
-        IdempotencyKey saved = idempotencyKeys.findById(key).orElseThrow();
-        if (!firstTime) {
-            return replay(saved, request);
-        }
-        TransferResponse response = transferService.transfer(request.fromAccountId(), request.toAccountId(),
-                request.amount());
-        saved.completeWith(response.id());
-        return response;
+        return runOnce(key,
+                () -> transferService.transfer(request.fromAccountId(), request.toAccountId(), request.amount()),
+                original -> original.kind() == TransferKind.TRANSFER
+                        && original.fromAccountId().equals(request.fromAccountId())
+                        && original.toAccountId().equals(request.toAccountId())
+                        && original.amount() == request.amount());
     }
 
-    private TransferResponse replay(IdempotencyKey saved, TransferRequest request) {
+    @Transactional
+    public TransferResponse deposit(String key, Long accountId, DepositRequest request) {
+        return runOnce(key,
+                () -> transferService.deposit(accountId, request.amount()),
+                original -> original.kind() == TransferKind.DEPOSIT
+                        && original.toAccountId().equals(accountId)
+                        && original.amount() == request.amount());
+    }
+
+    private TransferResponse runOnce(String key, Supplier<TransferResponse> moveMoney,
+            Predicate<TransferResponse> isSameRequest) {
+        boolean firstTime = idempotencyKeys.claim(key) == 1;
+        IdempotencyKey saved = idempotencyKeys.findById(key).orElseThrow();
+        if (firstTime) {
+            TransferResponse response = moveMoney.get();
+            saved.completeWith(response.id());
+            return response;
+        }
         TransferResponse original = transferService.get(saved.getTransferId());
-        boolean sameRequest = original.fromAccountId().equals(request.fromAccountId())
-                && original.toAccountId().equals(request.toAccountId())
-                && original.amount() == request.amount();
-        if (!sameRequest) {
-            throw new BusinessRuleException("This Idempotency-Key was already used for a different transfer.");
+        if (!isSameRequest.test(original)) {
+            throw new BusinessRuleException("This Idempotency-Key was already used for a different request.");
         }
         return original;
     }
