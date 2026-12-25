@@ -1,6 +1,7 @@
 package com.krishna.ledger.transfer;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,7 +57,7 @@ public class Transfer {
         this.toAccount = to;
         this.amount = amount;
         this.currency = from.getCurrency();
-        createdAt = Instant.now();
+        createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         entries.add(new LedgerEntry(this, fromAccount, -amount));
         entries.add(new LedgerEntry(this, toAccount, amount));
     }

@@ -1,5 +1,7 @@
 package com.krishna.ledger.transfer;
 
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -29,6 +31,7 @@ public class TransferApiIntegrationTest {
         deposit(krishna, 50_000);
 
         client.post().uri("/transfers")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new TransferRequest(krishna, naveen, 20_000L))
                 .exchange()
@@ -46,6 +49,7 @@ public class TransferApiIntegrationTest {
         deposit(krishna, 1_000);
 
         client.post().uri("/transfers")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new TransferRequest(krishna, naveen, 5_000L))
                 .exchange()
